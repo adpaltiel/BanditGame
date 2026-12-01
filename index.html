@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find the hotspot: an explore–exploit urn game</title>
+<style>
+:root{
+  --paper:#EDF1F5;--surface:#F8FAFC;--ink:#1B2836;--muted:#566576;--rule:#C6D0DB;
+  --u0:#33669E;--u1:#2C7C65;--u2:#7D4E8C;--u3:#A86B1E;--u4:#2B8A99;
+  --u5:#9E4770;--u6:#66702A;--u7:#4F4FA8;--u8:#5C6670;--u9:#7A4E2D;
+  --onUrn:#F3F6F9;
+  --red:#C62F2B;--black:#23262C;--ballEdge:rgba(0,0,0,.18);--glint:rgba(255,255,255,.55);
+  --focus:#B7791F;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#121820;--surface:#1A222D;--ink:#E4E9F0;--muted:#9AA8B8;--rule:#2E3A48;
+    --u0:#6F9FD6;--u1:#5DB496;--u2:#B488C4;--u3:#D9A05B;--u4:#5FC0CE;
+    --u5:#D681A6;--u6:#A9B465;--u7:#9A9AE6;--u8:#A5AFB9;--u9:#C99B76;
+    --onUrn:#121820;
+    --red:#E5544D;--black:#0A0B0D;--ballEdge:rgba(255,255,255,.4);--glint:rgba(255,255,255,.45);
+    --focus:#E6B04A;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#121820;--surface:#1A222D;--ink:#E4E9F0;--muted:#9AA8B8;--rule:#2E3A48;
+  --u0:#6F9FD6;--u1:#5DB496;--u2:#B488C4;--u3:#D9A05B;--u4:#5FC0CE;
+  --u5:#D681A6;--u6:#A9B465;--u7:#9A9AE6;--u8:#A5AFB9;--u9:#C99B76;
+  --onUrn:#121820;
+  --red:#E5544D;--black:#0A0B0D;--ballEdge:rgba(255,255,255,.4);--glint:rgba(255,255,255,.45);
+  --focus:#E6B04A;color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+input,select,textarea,button,fieldset{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Georgia,"Times New Roman",serif;font-size:1.0625rem;line-height:1.6;font-variant-numeric:lining-nums tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:48rem;margin:0 auto;padding:2.25rem 1.25rem 4rem}
+h1{font-size:clamp(2.3rem,8vw,3.5rem);line-height:1.04;font-weight:700;letter-spacing:-.018em;margin:0 0 .9rem}
+h2{font-size:1.5rem;line-height:1.2;font-weight:600;margin:3rem 0 .6rem;letter-spacing:-.005em}
+p{margin:0 0 1rem;max-width:36em}
+.lede{font-size:1.22rem;line-height:1.5}
+.muted{color:var(--muted)}
+.small{font-size:.92rem}
+button{font:inherit}
+.btn{background:var(--ink);color:var(--paper);border:0;border-radius:999px;padding:.75rem 1.45rem;font-weight:600;cursor:pointer}
+.btn.secondary{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn.small{padding:.4rem .95rem;font-size:.95rem}
+.btn-row{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.25rem}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+label.block{display:block;font-weight:600;margin-bottom:.35rem}
+input[type=text],input[type=number],select{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--rule);border-radius:.55rem;padding:.55rem .75rem;width:100%;max-width:21rem}
+.field{margin:1.6rem 0}
+.field p{margin-top:.4rem}
+
+/* urns */
+.urns{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:clamp(.35rem,2.5vw,1.5rem);margin:1.25rem 0 .5rem}
+.urn{position:relative;background:none;border:0;padding:.4rem 0 0;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;align-items:center;border-radius:1rem;-webkit-tap-highlight-color:transparent;min-width:0}
+.urn svg{width:100%;max-width:150px;height:auto;display:block;transition:transform .15s ease}
+.urn:not([disabled]):hover svg{transform:translateY(-3px)}
+.urn:not([disabled]):active svg{transform:translateY(1px) scale(.98)}
+.urn[disabled]{cursor:default}
+.tally{font-size:.9rem;margin-top:.3rem;color:var(--muted);text-align:center;min-height:1.6em;line-height:1.3}
+.urns.many .tally{font-size:.8rem}
+.pop{position:absolute;top:0;left:50%;width:26px;height:26px;margin-left:-13px;opacity:0;pointer-events:none}
+.pop.go{animation:pop 1s ease-out}
+@keyframes pop{0%{opacity:0;transform:translateY(30px) scale(.4)}25%{opacity:1;transform:translateY(-14px) scale(1.12)}55%{opacity:1;transform:translateY(-10px) scale(1)}100%{opacity:0;transform:translateY(-10px) scale(1)}}
+@media (prefers-reduced-motion:reduce){.pop.go{animation:none}.urn svg{transition:none}}
+
+.ball{border-radius:50%;box-shadow:inset 0 0 0 1px var(--ballEdge)}
+.ball.red{background:radial-gradient(circle at 34% 30%,var(--glint),transparent 42%),var(--red)}
+.ball.black{background:radial-gradient(circle at 34% 30%,var(--glint),transparent 38%),var(--black)}
+
+.status{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;border-bottom:1px solid var(--rule);padding-bottom:.6rem}
+.status .round{font-size:1.15rem}
+.status .score{font-size:1.15rem;font-weight:600}
+.status .score b{font-size:1.9rem;color:var(--red)}
+
+/* strips */
+.strip-label{font-weight:600;font-size:.95rem;margin:1rem 0 .3rem}
+.strip{display:flex;flex-wrap:wrap;gap:4px;padding:3px;max-width:33rem}
+.dot{flex:0 0 auto;width:21px;height:21px;border-radius:50%;display:grid;place-items:center;font-size:.64rem;font-weight:700;color:#fff;border:2.5px solid var(--u,var(--rule));line-height:1}
+.strip.tiny{gap:2px;max-width:none}
+.strip.tiny .dot{width:12px;height:12px;border-width:1.5px;font-size:0}
+.dot.red{background:var(--red)}
+.dot.black{background:var(--black)}
+.dot.empty{background:transparent;border:1.5px dashed var(--rule)}
+
+/* results */
+.odds{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.2rem,1fr));gap:1rem;margin:1.25rem 0}
+.odds>div{border-top:4px solid var(--u);padding-top:.5rem}
+.odds .letter{font-weight:700;font-size:1.05rem;color:var(--u)}
+.odds .pct{font-size:clamp(1.6rem,6vw,2.4rem);font-weight:700;line-height:1.1}
+.odds .best{font-size:.82rem;color:var(--muted)}
+.rows{margin:1rem 0}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;border-bottom:1px solid var(--rule);padding:.65rem 0}
+.row .who{font-weight:600}
+.row .who span{display:block;font-weight:400;font-size:.9rem;color:var(--muted)}
+.row .n{font-size:1.6rem;font-weight:700}
+.row.you .n{color:var(--red)}
+figure{margin:1.25rem 0 0}
+.chart-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--rule);border-radius:.75rem;padding:.5rem}
+.chart-wrap svg{display:block;width:100%;min-width:320px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:.35rem 1.3rem;margin:.75rem 0 .25rem;font-size:.93rem}
+.legend span b{color:var(--u)}
+.controls{display:flex;align-items:center;gap:.9rem;margin:.9rem 0 .4rem}
+.controls input[type=range]{flex:1;accent-color:var(--ink)}
+.caption{min-height:3.3em;font-size:1rem}
+.bar-row{margin:.7rem 0}
+.bar-head{display:flex;justify-content:space-between;gap:1rem;font-size:.97rem}
+.track{position:relative;height:13px;margin-top:.25rem;background:var(--surface);border-radius:7px;box-shadow:inset 0 0 0 1px var(--rule)}
+.fill{height:100%;border-radius:7px;background:var(--muted)}
+.fill.ts{background:var(--ink)}
+.you-mark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--red);border-radius:2px}
+.tag{font-size:.78rem;font-weight:600;color:var(--muted);margin-left:.35rem}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+
+<section id="setup">
+  <h1>Find the hotspot</h1>
+  <p class="lede">Three urns hold red and black balls in proportions you can’t see. You get 25 draws. Each time, pick an urn, pull out one ball, look at it and put it back. Every red ball scores a point.</p>
+  <p class="muted">When you finish, you’ll watch a Bayesian algorithm, Thompson Sampling, play the same urns with the same balls.</p>
+  <button class="btn" id="start">Start drawing</button>
+</section>
+
+<section id="play" hidden>
+  <div class="status">
+    <div class="round" id="roundLbl"></div>
+    <div class="score"><b id="scoreLbl">0</b> red</div>
+  </div>
+  <p class="muted" id="prompt" style="margin-top:1rem">Tap an urn to draw a ball.</p>
+  <div class="urns" id="urns"></div>
+  <div class="strip-label">Your draws</div>
+  <div class="strip" id="myStrip"></div>
+  <div id="donePanel" hidden style="margin-top:2rem">
+    <p class="lede" id="doneMsg"></p>
+    <button class="btn" id="reveal">Reveal the urns</button>
+  </div>
+  <p class="sr" aria-live="polite" id="live"></p>
+</section>
+
+<section id="results" hidden>
+  <h1>What was in the urns</h1>
+  <div class="odds" id="oddsBox"></div>
+
+  <h2>Same urns, same balls</h2>
+  <p>Each urn’s balls came out in a fixed order, so the fifth ball from urn B was the same ball no matter who drew it. Any difference below comes from choices, not luck of the draw.</p>
+  <div class="rows" id="board"></div>
+  <p id="verdict"></p>
+
+  <h2>Watch Thompson Sampling think</h2>
+  <p>Each curve shows what the algorithm believes about one urn’s share of red balls. It starts flat: any share seems equally likely. Every round it draws one random guess from each curve, shown as dots, and reaches into the urn with the highest guess. A red ball nudges that urn’s curve right; a black ball nudges it left.</p>
+  <figure>
+    <div class="chart-wrap"><svg id="chart" viewBox="0 0 640 300" role="img" aria-label="Belief curves for each urn"></svg></div>
+    <p class="muted small" style="margin:.4rem 0 0">Horizontal axis: share of red balls in the urn. Taller means more believed.</p>
+    <div class="legend" id="legend"></div>
+    <label class="check"><input type="checkbox" id="showTrue" checked> <span>Show true odds as dashed lines</span></label>
+    <div class="controls">
+      <button class="btn secondary small" id="playBtn">Play</button>
+      <input type="range" id="slider" min="1" max="26" value="1" aria-label="Round">
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+  </figure>
+
+  <h2>Round by round</h2>
+  <p class="muted small" id="stripNote">Ring color shows the urn; fill shows the ball.</p>
+  <div class="strip-label">You</div>
+  <div class="strip" id="stripYou"></div>
+  <div class="strip-label">Thompson Sampling</div>
+  <div class="strip" id="stripTS"></div>
+  <div class="strip-label" id="eteStripLbl"></div>
+  <div class="strip" id="stripETE"></div>
+
+  <h2 id="longHead">Over many games</h2>
+  <p>Same urns, fresh balls every game. Bars show each strategy’s average number of red balls. The red line marks your score from this one game.</p>
+  <p class="muted small" id="longProgress"></p>
+  <div id="bars"></div>
+  <p id="h2h" style="margin-top:1.25rem"></p>
+
+  <div class="btn-row" style="margin-top:2.5rem">
+    <button class="btn" id="again">Play again</button>
+  </div>
+</section>
+
+</main>
+<script>
+(function(){
+const MAXR=500, MINK=2, MAXK=10, LETTERS='ABCDEFGHIJ';
+const UC=i=>`var(--u${i})`;
+const SCEN3=[[10,20,60],[20,30,60],[20,50,90],[25,40,55],[15,35,45],[30,45,60]];
+// One fixed game for everyone: 3 urns, 25 draws, odds 10/20/60 (urn order shuffled by the seed).
+const SEED='hpa570-102060', CFG={K:3,R:25,odds:[10,20,60],keep:false};
+const $=id=>document.getElementById(id);
+
+/* ---------- seeded randomness ---------- */
+function hashStr(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19;}h=Math.imul(h^(h>>>16),2246822507);h=Math.imul(h^(h>>>13),3266489909);return (h^(h>>>16))>>>0;}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const rngFrom=s=>mulberry32(hashStr(s));
+function normal(rng){let u=0;while(u===0)u=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*rng());}
+function gammaS(a,rng){if(a<1)return gammaS(a+1,rng)*Math.pow(rng(),1/a);const d=a-1/3,c=1/Math.sqrt(9*d);for(;;){let x,v;do{x=normal(rng);v=1+c*x;}while(v<=0);v=v*v*v;const u=rng();if(u<1-.0331*x*x*x*x)return d*v;if(Math.log(u)<.5*x*x+d*(1-v+Math.log(v)))return d*v;}}
+function betaS(a,b,rng){const x=gammaS(a,rng),y=gammaS(b,rng);return x/(x+y);}
+function lgamma(z){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];if(z<.5)return Math.log(Math.PI/Math.sin(Math.PI*z))-lgamma(1-z);z-=1;let x=c[0];for(let i=1;i<9;i++)x+=c[i]/(z+i);const t=z+7.5;return .5*Math.log(2*Math.PI)+(z+.5)*Math.log(t)-t+Math.log(x);}
+function betaPdf(x,a,b){return Math.exp((a-1)*Math.log(x)+(b-1)*Math.log(1-x)+lgamma(a+b)-lgamma(a)-lgamma(b));}
+function shuffle(arr,rng){for(let i=arr.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+const argmax=a=>a.reduce((bi,v,i)=>v>a[bi]?i:bi,0);
+
+function makeGame(code,cfg){
+  const rng=rngFrom('urns:'+code);
+  const K=cfg.K,R=cfg.R;
+  let base;
+  if(cfg.odds)base=cfg.odds.slice();
+  else if(K===3)base=SCEN3[Math.floor(rng()*SCEN3.length)].slice();
+  else base=Array.from({length:K},()=>5+Math.floor(rng()*81));
+  const odds=(cfg.keep?base:shuffle(base,rng)).map(x=>x/100);
+  const balls=Array.from({length:K},()=>Array.from({length:R},()=>rng()));
+  return {code,K,R,odds,balls,red:(i,n)=>balls[i][n]<odds[i]};
+}
+
+/* ---------- strategies ---------- */
+function simulate(policy,red,rng,K,R){
+  const ptr=Array(K).fill(0),reds=Array(K).fill(0),picks=[],results=[],rec=[],state={};let score=0;
+  for(let t=0;t<R;t++){const c=policy(t,ptr,reds,rng,state,rec,K);const r=red(c,ptr[c]);ptr[c]++;if(r){reds[c]++;score++;}picks.push(c);results.push(r);}
+  return {score,picks,results,thetas:rec};
+}
+const tsPolicy=(t,ptr,reds,rng,state,rec,K)=>{const th=[];for(let i=0;i<K;i++)th.push(betaS(1+reds[i],1+ptr[i]-reds[i],rng));if(rec)rec.push(th);return argmax(th);};
+const tsFast=(t,ptr,reds,rng,state,rec,K)=>{let b=-1,bi=0;for(let i=0;i<K;i++){const v=betaS(1+reds[i],1+ptr[i]-reds[i],rng);if(v>b){b=v;bi=i;}}return bi;};
+const etePolicy=k=>(t,ptr,reds,rng,state,rec,K)=>{if(t<K*k)return t%K;if(state.c==null){const m=Math.max(...reds);const c=[];for(let i=0;i<K;i++)if(reds[i]===m)c.push(i);state.c=c[Math.floor(rng()*c.length)];}return state.c;};
+const randPolicy=(t,p,r,rng,s,rec,K)=>Math.floor(rng()*K);
+const clairPolicy=odds=>()=>argmax(odds);
+const eteKFor=(K,R)=>Math.max(1,Math.min(3,Math.floor((R-1)/K)));
+
+/* ---------- UI helpers ---------- */
+function urnSVG(i){
+  const c=UC(i);
+  return `<svg viewBox="0 0 120 160" aria-hidden="true">
+  <path d="M40 24 C40 34 46 38 46 44 C22 56 15 88 23 112 C30 134 44 143 50 146 L47 154 L73 154 L70 146 C76 143 90 134 97 112 C105 88 98 56 74 44 C74 38 80 34 80 24 Z" style="fill:${c}"/>
+  <path d="M33 72 C27 87 28 104 35 118" style="stroke:var(--glint);fill:none" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="60" cy="24" rx="24" ry="6.5" style="fill:${c}"/>
+  <ellipse cx="60" cy="24" rx="17" ry="4" style="fill:var(--black)"/>
+  <text x="60" y="106" text-anchor="middle" font-family="Georgia, serif" font-size="36" font-weight="700" style="fill:var(--onUrn)">${LETTERS[i]}</text></svg>`;
+}
+function strip(el,picks,results,R){
+  el.classList.toggle('tiny',R>60);
+  let h='';for(let t=0;t<R;t++){
+    if(t<picks.length){const i=picks[t],r=results[t];h+=`<span class="dot ${r?'red':'black'}" style="--u:${UC(i)}" title="Round ${t+1}: urn ${LETTERS[i]}, ${r?'red':'black'}">${LETTERS[i]}</span>`;}
+    else h+='<span class="dot empty"></span>';
+  }el.innerHTML=h;
+}
+const pct=x=>Math.round(x*100)+'%';
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+
+/* ---------- state ---------- */
+let G=null,P=null,busy=false,TS=null,ETE=null,CL=null,EK=3,timer=null,runToken=0;
+
+function show(id){['setup','play','results'].forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0);}
+
+function startGame(){
+  G=makeGame(SEED,CFG);
+  P={ptr:Array(G.K).fill(0),reds:Array(G.K).fill(0),picks:[],results:[],score:0};
+  stopTimer();runToken++;buildUrns();renderPlay();$('donePanel').hidden=true;
+  $('prompt').textContent='Tap an urn to draw a ball.';
+  show('play');
+}
+function buildUrns(){
+  const K=G.K,cols=K<=5?K:Math.ceil(K/2);
+  const u=$('urns');u.style.setProperty('--cols',cols);u.classList.toggle('many',K>4);
+  u.innerHTML=Array.from({length:K},(_,i)=>`<button class="urn" data-i="${i}" aria-label="Draw from urn ${LETTERS[i]}">${urnSVG(i)}<span class="pop ball"></span><span class="tally"></span></button>`).join('');
+  u.querySelectorAll('.urn').forEach(b=>b.addEventListener('click',()=>draw(+b.dataset.i)));
+}
+function renderPlay(){
+  const n=P.picks.length,R=G.R;
+  $('roundLbl').textContent=n<R?`Round ${n+1} of ${R}`:`All ${R} rounds done`;
+  $('scoreLbl').textContent=P.score;
+  $('urns').querySelectorAll('.urn').forEach((b,i)=>{
+    const d=P.ptr[i];b.querySelector('.tally').textContent=d?(G.K>4?`${P.reds[i]}/${d} red`:`${P.reds[i]} red of ${d}`):(G.K>4?'—':'No draws yet');
+    b.disabled=n>=R;
+  });
+  strip($('myStrip'),P.picks,P.results,R);
+}
+function draw(i){
+  if(busy||P.picks.length>=G.R)return;
+  busy=true;setTimeout(()=>busy=false,300);
+  const r=G.red(i,P.ptr[i]);P.ptr[i]++;if(r){P.reds[i]++;P.score++;}
+  P.picks.push(i);P.results.push(r);
+  const pop=$('urns').children[i].querySelector('.pop');
+  pop.classList.remove('go','red','black');void pop.offsetWidth;pop.classList.add(r?'red':'black','go');
+  $('live').textContent=`Urn ${LETTERS[i]}: ${r?'red':'black'}.`;
+  $('prompt').textContent=`Urn ${LETTERS[i]} gave you a ${r?'red':'black'} ball.`;
+  renderPlay();
+  if(P.picks.length>=G.R){$('doneMsg').textContent=`That’s all ${G.R} draws. You found ${plural(P.score,'red ball')}.`;$('donePanel').hidden=false;$('prompt').textContent='No draws left.';}
+}
+
+/* ---------- results ---------- */
+function reveal(){
+  const K=G.K,R=G.R;EK=eteKFor(K,R);
+  TS=simulate(tsPolicy,G.red,rngFrom('ts:'+G.code),K,R);
+  ETE=simulate(etePolicy(EK),G.red,rngFrom('ete:'+G.code),K,R);
+  CL=simulate(clairPolicy(G.odds),G.red,rngFrom('cl:'+G.code),K,R);
+  const best=argmax(G.odds);
+  $('oddsBox').innerHTML=G.odds.map((p,i)=>`<div style="--u:${UC(i)}"><div class="letter">Urn ${LETTERS[i]}</div><div class="pct">${pct(p)}</div><div class="best">${i===best?'red: the hotspot':'red'}</div></div>`).join('');
+  const rows=[
+    ['you','You','',P.score],
+    ['','Thompson Sampling','Bayesian guesses, updated every draw',TS.score],
+    ['',`Explore ${EK} each, then commit`,`${K*EK} sampling draws, then the leader for the rest`,ETE.score],
+    ['','Clairvoyant','Knows the hotspot, still draws from it blind',CL.score]
+  ];
+  $('board').innerHTML=rows.map(r=>`<div class="row ${r[0]}"><div class="who">${r[1]}${r[2]?`<span>${r[2]}</span>`:''}</div><div class="n">${r[3]}</div></div>`).join('');
+  let v;
+  if(P.score>TS.score)v=`You beat Thompson Sampling this time, ${P.score} to ${TS.score}. One game is a small sample; the averages below tell the longer story.`;
+  else if(P.score===TS.score)v=`A tie with Thompson Sampling at ${P.score} each. The averages below break the tie.`;
+  else v=`Thompson Sampling found ${plural(TS.score-P.score,'more red ball')} than you did.`;
+  v+=` You drew from the hotspot in ${P.picks.filter(c=>c===best).length} of ${R} rounds; Thompson Sampling did in ${TS.picks.filter(c=>c===best).length}.`;
+  $('verdict').textContent=v;
+  $('eteStripLbl').textContent=`Explore ${EK} each, then commit`;
+  $('stripNote').textContent=R>60?'Ring color shows the urn; fill shows the ball. Hover a dot for details.':'Ring color shows the urn; fill shows the ball.';
+  strip($('stripYou'),P.picks,P.results,R);strip($('stripTS'),TS.picks,TS.results,R);strip($('stripETE'),ETE.picks,ETE.results,R);
+  $('slider').max=R+1;$('slider').value=1;drawChart(1);
+  show('results');
+  longRun();
+}
+
+function drawChart(k){
+  const K=G.K,R=G.R;
+  const W=640,H=300,ml=22,mr=22,mt=18,mb=46,pw=W-ml-mr,ph=H-mt-mb,base=mt+ph;
+  const X=x=>ml+x*pw;
+  const ptr=Array(K).fill(0),reds=Array(K).fill(0);
+  for(let t=0;t<k-1&&t<R;t++){const c=TS.picks[t];ptr[c]++;if(TS.results[t])reds[c]++;}
+  const ab=ptr.map((n,i)=>[1+reds[i],1+n-reds[i]]);
+  const N=160,xs=Array.from({length:N+1},(_,j)=>.002+.996*j/N);
+  const ys=ab.map(([a,b])=>xs.map(x=>betaPdf(x,a,b)));
+  let mx=2.4;ys.forEach(r=>r.forEach(v=>{if(v>mx)mx=v;}));
+  const ymax=mx*1.08,Y=y=>base-(y/ymax)*ph;
+  const lw=K>5?2.2:3,fo=K>5?.08:.14;
+  let s=`<line x1="${ml}" y1="${base}" x2="${W-mr}" y2="${base}" style="stroke:var(--rule)" stroke-width="2"/>`;
+  [0,.25,.5,.75,1].forEach(t=>{s+=`<line x1="${X(t)}" y1="${base}" x2="${X(t)}" y2="${base+7}" style="stroke:var(--rule)" stroke-width="2"/><text x="${X(t)}" y="${base+30}" text-anchor="${t===0?'start':t===1?'end':'middle'}" font-size="19" style="fill:var(--muted)" font-family="Georgia, serif">${Math.round(t*100)}%</text>`;});
+  for(let i=0;i<K;i++){
+    const pts=xs.map((x,j)=>`${X(x).toFixed(1)},${Y(ys[i][j]).toFixed(1)}`);
+    s+=`<path d="M${X(xs[0]).toFixed(1)},${base} L${pts.join(' L')} L${X(xs[N]).toFixed(1)},${base} Z" style="fill:${UC(i)};fill-opacity:${fo}"/>`;
+    s+=`<path d="M${pts.join(' L')}" style="fill:none;stroke:${UC(i)}" stroke-width="${lw}" stroke-linejoin="round"/>`;
+  }
+  if($('showTrue').checked){for(let i=0;i<K;i++)s+=`<line x1="${X(G.odds[i])}" y1="${mt}" x2="${X(G.odds[i])}" y2="${base}" style="stroke:${UC(i)}" stroke-width="2" stroke-dasharray="7 6"/>`;}
+  let cap;
+  if(k<=R){
+    const th=TS.thetas[k-1],pick=TS.picks[k-1],res=TS.results[k-1];
+    for(let i=0;i<K;i++){
+      const x=X(th[i]),y=Y(betaPdf(Math.min(.998,Math.max(.002,th[i])),ab[i][0],ab[i][1]));
+      s+=`<line x1="${x}" y1="${base}" x2="${x}" y2="${y}" style="stroke:${UC(i)}" stroke-width="${K>5?1.5:2}"/>`;
+    }
+    const order=[...Array(K).keys()].sort((a,b)=>(a===pick)-(b===pick));
+    order.forEach(i=>{
+      const x=X(th[i]),big=i===pick,r=big?14:(K>5?8:10);
+      s+=`<circle cx="${x}" cy="${base}" r="${r}" style="fill:${UC(i)};${big?'stroke:var(--ink);':''}" stroke-width="${big?3:0}"/>`;
+      if(big||K<=5)s+=`<text x="${x}" y="${base+(big?5:4)}" text-anchor="middle" font-size="${big?14:11}" font-weight="700" font-family="Georgia, serif" style="fill:var(--onUrn)">${LETTERS[i]}</text>`;
+    });
+    const ball=`<b style="color:${res?'var(--red)':'var(--ink)'}">${res?'red':'black'}</b>`;
+    if(K<=4){
+      const parts=th.map((v,i)=>`${v.toFixed(2)} from ${LETTERS[i]}`);
+      const list=parts.length===2?parts.join(' and '):parts.slice(0,-1).join(', ')+' and '+parts[parts.length-1];
+      cap=`Round ${k}. It guessed ${list}, so it drew from urn ${LETTERS[pick]}: ${ball}.`;
+    } else {
+      const sorted=th.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+      cap=`Round ${k}. Its highest guess was ${sorted[0][0].toFixed(2)} from urn ${LETTERS[pick]} (next best ${sorted[1][0].toFixed(2)} from ${LETTERS[sorted[1][1]]}), so it drew from ${LETTERS[pick]}: ${ball}.`;
+    }
+    if(k===1)cap+=' With flat curves, every urn is equally likely to win.';
+  } else {
+    const best=argmax(G.odds),nb=TS.picks.filter(c=>c===best).length;
+    cap=`After all ${R} rounds. Thompson Sampling found ${plural(TS.score,'red ball')} and drew from urn ${LETTERS[best]}, the hotspot, in ${nb} of ${R} rounds.`;
+  }
+  $('chart').innerHTML=s;
+  $('caption').innerHTML=cap;
+  $('legend').innerHTML=ab.map((p,i)=>`<span style="--u:${UC(i)}"><b>${LETTERS[i]}</b> ${reds[i]} red of ${ptr[i]}</span>`).join('');
+}
+function stopTimer(){if(timer){clearInterval(timer);timer=null;}$('playBtn').textContent='Play';}
+$('slider').addEventListener('input',e=>drawChart(+e.target.value));
+$('showTrue').addEventListener('change',()=>drawChart(+$('slider').value));
+$('playBtn').addEventListener('click',()=>{
+  if(timer){stopTimer();return;}
+  const end=G.R+1;
+  if(+$('slider').value>=end)$('slider').value=1;
+  drawChart(+$('slider').value);
+  $('playBtn').textContent='Pause';
+  const step=Math.max(1,Math.round(G.R/60)),ms=G.R>60?250:900;
+  timer=setInterval(()=>{let v=+$('slider').value+step;if(v>end)v=end;$('slider').value=v;drawChart(v);if(v>=end)stopTimer();},ms);
+});
+
+function pickKs(K,R,EK){
+  const cand=[1,2,3,4,5,6,8,10,12,15,20,25,30,40,50,75,100].filter(k=>K*k<R);
+  let ks=cand;
+  if(cand.length>6){ks=[];for(let j=0;j<6;j++)ks.push(cand[Math.round(j*(cand.length-1)/5)]);}
+  if(!ks.includes(EK))ks.push(EK);
+  return [...new Set(ks)].sort((a,b)=>a-b);
+}
+function longRun(){
+  const my=++runToken,K=G.K,R=G.R;
+  const N=Math.max(200,Math.min(2000,Math.floor(3e6/(R*K*2))));
+  const rng=rngFrom('sim:'+G.code),aux=rngFrom('simaux:'+G.code);
+  const ks=[1,2,3,4,5,6].filter(k=>K*k<R);
+  const strats=[['Random urn every round',randPolicy,'rand']];
+  ks.forEach(k=>strats.push([`Explore ${k} each, then commit`,etePolicy(k),'ete',k]));
+  strats.push(['Thompson Sampling',tsFast,'ts'],['Clairvoyant',clairPolicy(G.odds),'cl']);
+  const iTS=strats.findIndex(s=>s[2]==='ts'),iE=strats.findIndex(s=>s[3]===EK);
+  const sums=strats.map(()=>0);let win=0,tie=0,g=0;
+  $('longHead').textContent=`Over ${N.toLocaleString('en-US')} games`;
+  $('bars').innerHTML='';$('h2h').textContent='';
+  $('longProgress').textContent='Simulating…';
+  const chunk=Math.max(5,Math.floor(40000/(R*K)));
+  function step(){
+    if(my!==runToken)return;
+    const stop=Math.min(N,g+chunk);
+    for(;g<stop;g++){
+      const balls=Array.from({length:K},()=>Array.from({length:R},()=>rng()));
+      const red=(i,n)=>balls[i][n]<G.odds[i];
+      const sc=strats.map(s=>simulate(s[1],red,aux,K,R).score);
+      sc.forEach((v,j)=>sums[j]+=v);
+      if(sc[iTS]>sc[iE])win++;else if(sc[iTS]===sc[iE])tie++;
+    }
+    if(g<N){$('longProgress').textContent=`Simulating… ${Math.round(g/N*100)}%`;setTimeout(step,0);return;}
+    finish();
+  }
+  function finish(){
+    $('longProgress').textContent='';
+    const avg=sums.map(s=>s/N);
+    let bestE=-1,bestI=-1;strats.forEach((s,j)=>{if(s[2]==='ete'&&avg[j]>bestE){bestE=avg[j];bestI=j;}});
+    const max=Math.max(...avg,P.score)*1.06;
+    const dec=1;
+    $('bars').innerHTML=strats.map((s,j)=>`<div class="bar-row"><div class="bar-head"><span>${s[0]}${j===bestI?'<span class="tag">best explore-then-commit</span>':''}</span><span><b>${avg[j].toFixed(dec)}</b></span></div><div class="track"><div class="fill ${j===iTS?'ts':''}" style="width:${(avg[j]/max*100).toFixed(1)}%"></div><span class="you-mark" style="left:${(P.score/max*100).toFixed(1)}%" title="Your score: ${P.score}"></span></div></div>`).join('');
+    $('h2h').textContent=`Head to head on identical balls, Thompson Sampling beat “explore ${EK} each” in ${Math.round(win/N*100)}% of games, tied in ${Math.round(tie/N*100)}% and lost in ${Math.round((N-win-tie)/N*100)}%. Compare the averages too: wins and losses differ in size, not just in number.`;
+  }
+  setTimeout(step,30);
+}
+
+/* ---------- wiring ---------- */
+$('start').addEventListener('click',startGame);
+$('reveal').addEventListener('click',reveal);
+$('again').addEventListener('click',startGame);
+})();
+</script>
+</body>
+</html>
